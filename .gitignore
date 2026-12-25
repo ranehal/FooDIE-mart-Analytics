@@ -24,3 +24,9 @@ data/scraper.db
 # IDE files
 .vscode/
 .idea/
+
+# logins and traffic captures never belong in this public repo
+*.har
+data/token.txt
+data/refresh_token.txt
+parse_har_output.txt
