@@ -319,6 +319,30 @@ def get_device_id() -> str:
 # ---------------------------------------------------------------------------
 # Scraper core
 # ---------------------------------------------------------------------------
+def export_static(pq_dir):
+    """Rebuild data/products_export.json, the only file the published page reads."""
+    products = parquet.read_table(pq_dir / "latest_snapshot.parquet").to_pylist()
+    if not products:
+        return
+    counts = {}
+    for p in products:
+        if p.get("last_updated") is not None:
+            p["last_updated"] = str(p["last_updated"])
+        key = (p["category_id"], p["category_name"])
+        counts[key] = counts.get(key, 0) + 1
+    records = sum(parquet.read_metadata(f).num_rows for f in (pq_dir / "price_history").glob("*.parquet"))
+    out = {
+        "stats": {"total_products": len(products), "total_categories": len(counts),
+                  "in_stock": sum(1 for p in products if p["has_stock"]), "total_price_records": records},
+        "categories": [{"category_id": i, "category_name": n, "product_count": c}
+                       for (i, n), c in sorted(counts.items(), key=lambda x: -x[1])],
+        "products": products,
+    }
+    path = pq_dir.parent / "products_export.json"
+    path.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    log.info(f"Wrote {len(products)} products to {path}")
+
+
 class FoodiBDScraper:
     def __init__(self, token: str):
         self.token = token
@@ -676,6 +700,7 @@ class FoodiBDScraper:
         tbl2 = Table.from_pylist(products, schema=PRODUCTS_SCHEMA)
         parquet.write_table(tbl2, snap_path, compression="snappy", use_dictionary=["name", "sku", "category_name", "uom"])
         log.info(f"Wrote snapshot to {snap_path}")
+        export_static(pq_dir)
 
     async def run(self):
         log.info("=" * 60)
