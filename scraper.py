@@ -5,6 +5,7 @@ Usage: python scraper.py [--token JWT_TOKEN]
 
 import asyncio
 import base64
+import contextlib
 import json
 import logging
 import os
@@ -319,6 +320,49 @@ def get_device_id() -> str:
 # ---------------------------------------------------------------------------
 # Scraper core
 # ---------------------------------------------------------------------------
+def _reachable(proxy=None):
+    """True if Foodi's API answers (it always sends this header). Certificates are always checked."""
+    with httpx.Client(http2=True, proxy=proxy, timeout=20) as c:
+        r = c.get(f"{API['base_url']}/products/user/shop-homepage/{SHOP['id']}", headers={
+            "accept": "application/json", "content-type": "application/json", "host": "api.foodibd.com",
+            "origin": API["origin"], "user-agent": API["user_agent"], "x-requested-with": "XMLHttpRequest"})
+        return bool(r.headers.get("cf-ray-status-id-tn"))
+
+
+def choose_routes() -> list:
+    """[None] for direct access, or Bangladeshi proxies if Foodi refuses this address (it blocks Kaggle). [] if nothing works."""
+    if not os.environ.get("GOD_FORCE_PROXY"):
+        for _ in range(2):
+            try:
+                if _reachable():
+                    log.info("Direct access works")
+                    return [None]
+            except Exception as e:
+                log.warning(f"Direct access failed: {type(e).__name__}: {e}")
+                time.sleep(2)
+    import bd_proxy
+    log.info("Direct access refused; looking for Bangladeshi proxies...")
+    return bd_proxy.pick(API["base_url"].split("//")[1], _reachable, log=log.info)
+
+
+def export_history(products, history_dir, path):
+    """{product_id: "date:price,..."} with only the days the price changed; 0 means out of stock.
+
+    Read from the parquet files: scraper.db is not committed, so on Kaggle it only knows today.
+    """
+    wanted, days = {p["product_id"] for p in products}, {}
+    for f in sorted(history_dir.glob("date=*.parquet")):
+        day = f.stem[5:]
+        for r in parquet.ParquetFile(f).read(columns=["product_id", "discounted_price", "has_stock"]).to_pylist():
+            if r["product_id"] in wanted and r["discounted_price"] is not None:
+                days.setdefault(r["product_id"], {})[day] = 0 if r["has_stock"] in (0, False) else r["discounted_price"]
+    compact = {}
+    for pid, prices in days.items():
+        pts = sorted(prices.items())
+        compact[pid] = ",".join(f"{d}:{v:g}" for i, (d, v) in enumerate(pts) if not i or v != pts[i - 1][1])
+    path.write_text(json.dumps(compact, separators=(",", ":")), encoding="utf-8")
+
+
 def export_static(pq_dir):
     """Rebuild data/products_export.json, the only file the published page reads."""
     products = parquet.read_table(pq_dir / "latest_snapshot.parquet").to_pylist()
@@ -333,13 +377,15 @@ def export_static(pq_dir):
     records = sum(parquet.read_metadata(f).num_rows for f in (pq_dir / "price_history").glob("*.parquet"))
     out = {
         "stats": {"total_products": len(products), "total_categories": len(counts),
-                  "in_stock": sum(1 for p in products if p["has_stock"]), "total_price_records": records},
+                  "in_stock": sum(1 for p in products if p["has_stock"]), "total_price_records": records,
+                  "as_of": max((f.stem[5:] for f in (pq_dir / "price_history").glob("date=*.parquet")), default="")},
         "categories": [{"category_id": i, "category_name": n, "product_count": c}
                        for (i, n), c in sorted(counts.items(), key=lambda x: -x[1])],
         "products": products,
     }
     path = pq_dir.parent / "products_export.json"
     path.write_text(json.dumps(out, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    export_history(products, pq_dir / "price_history", pq_dir.parent / "history_compact.json")
     log.info(f"Wrote {len(products)} products to {path}")
 
 
@@ -358,6 +404,8 @@ class FoodiBDScraper:
         self._last_request_time = 0.0
         self._lock = asyncio.Lock()
         self.client: Optional[httpx.AsyncClient] = None
+        self.clients: list = []  # one per route
+        self._route = 0
         self.all_products: list[dict] = []
         self.run_id: Optional[int] = None
         self.stats = {"categories": 0, "products": 0, "pages": 0, "errors": 0}
@@ -451,11 +499,12 @@ class FoodiBDScraper:
             self._last_request_time = time.monotonic()
 
     async def _request(self, method: str, url: str, **kwargs) -> Optional[dict]:
-        for attempt in range(1, SCRAPE["max_retries"] + 1):
+        for attempt in range(1, SCRAPE["max_retries"] * (2 if len(self.clients) > 1 else 1) + 1):
             try:
                 await self._rate_limit()
                 async with self.semaphore:
-                    resp = await self.client.request(method, url, headers=self._headers(), **kwargs)
+                    client = self.client = self.clients[self._route % len(self.clients)]
+                    resp = await client.request(method, url, headers=self._headers(), **kwargs)
                     # Always update sxsrf chain from response (even on error)
                     self._update_sxsrf(resp)
                     if resp.status_code == 401:
@@ -516,6 +565,7 @@ class FoodiBDScraper:
                     return None
             except Exception as e:
                 err_type = type(e).__name__
+                self._route += 1  # next proxy, if there is more than one route
                 log.warning(f"Request error on {url}: [{err_type}] {e} (attempt {attempt}/{SCRAPE['max_retries']})")
                 await asyncio.sleep(SCRAPE["retry_delay_seconds"] * attempt)
         self.stats["errors"] += 1
@@ -719,8 +769,13 @@ class FoodiBDScraper:
 
         timeout = httpx.Timeout(SCRAPE["timeout_seconds"])
         limits = httpx.Limits(max_connections=SCRAPE["max_concurrent_requests"])
-        async with httpx.AsyncClient(timeout=timeout, limits=limits, http2=True, verify=False) as client:
-            self.client = client
+        routes = await asyncio.to_thread(choose_routes)
+        if not routes:
+            sys.exit("SCRAPER BLOCKED: Foodi refuses this address and no Bangladeshi proxy works right now")
+        async with contextlib.AsyncExitStack() as stack:
+            self.clients = [await stack.enter_async_context(httpx.AsyncClient(timeout=timeout, limits=limits, http2=True, proxy=p))
+                            for p in routes]
+            self.client = self.clients[0]
 
             # Proactively check if token is expired and refresh (skip in guest mode)
             if not API.get("guest_mode") and self.token:

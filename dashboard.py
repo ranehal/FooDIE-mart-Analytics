@@ -3,6 +3,7 @@ FoodiBD Dashboard - FastAPI frontend for product data and analytics.
 Usage: python dashboard.py
 """
 
+from price_rules import is_low
 import json
 import os
 import subprocess
@@ -283,12 +284,12 @@ def deal_classification(
     rows = db.execute("""
         SELECT p.product_id, p.name, p.category_name, p.discounted_price,
                p.base_price, p.has_stock, p.image_path,
-               ph.h_mean, ph.h_min, ph.h_count, ph.first_seen
+               ph.h_mean, ph.h_min, ph.h_max, ph.h_count, ph.first_seen
         FROM products p
         LEFT JOIN (
             SELECT product_id,
                    ROUND(AVG(discounted_price), 2) as h_mean,
-                   ROUND(MIN(discounted_price), 2) as h_min,
+                   ROUND(MIN(discounted_price), 2) as h_min, ROUND(MAX(discounted_price), 2) as h_max,
                    COUNT(*) as h_count,
                    MIN(scraped_at) as first_seen
             FROM price_history
@@ -330,7 +331,7 @@ def deal_classification(
                 deal = "wait"
 
         # All time low
-        is_atl = price <= min_p + 0.01 and (d["h_count"] or 0) > 1
+        is_atl = bool(d["has_stock"]) and is_low(price, min_p, d["h_max"])
 
         # New item
         is_new = False

@@ -672,7 +672,7 @@ function renderPHChart() {
           callbacks: {
             label: ctx => {
               if (ctx.datasetIndex === 1) return `Base: ${fmt(ctx.parsed.y)}`;
-              const isLow = ctx.parsed.y <= minV + 0.001;
+              const isLow = maxV >= minV * 1.03 && maxV - minV >= 1 && ctx.parsed.y <= minV + 0.001;
               return `${isLow ? '★ All-Time Low · ' : ''}Sale: ${fmt(ctx.parsed.y)}`;
             }
           }
@@ -718,7 +718,7 @@ function renderPHTable() {
   tb.innerHTML = rows.map((r, idx) => {
     const prevPrice = idx < rows.length - 1 ? rows[idx + 1].discounted_price : null;
     const diff = prevPrice !== null ? r.discounted_price - prevPrice : 0;
-    const isLow = s.low !== null && Math.abs(r.discounted_price - s.low) < 0.01;
+    const isLow = s.high >= s.low * 1.03 && s.high - s.low >= 1 && Math.abs(r.discounted_price - s.low) < 0.01;
     const isHigh = s.high !== null && Math.abs(r.discounted_price - s.high) < 0.01;
     const isCur = idx === 0;
     let tag = '';
