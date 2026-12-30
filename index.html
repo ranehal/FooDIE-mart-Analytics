@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js" defer></script>
   <style>
     :root {
       color-scheme: dark;
@@ -25,7 +25,7 @@
       --accent-amber: #f59e0b;
       --accent-rose: #f43f5e;
       --text-main: #f9fafb;
-      --text-dim: #9ca3af;
+      --text-dim: #444b50;
       --text-faint: #7b8494;
       --border-color: #283244;
       --border-strong: #3a4659;
@@ -294,6 +294,25 @@
       font-variant-numeric: tabular-nums;
     }
 
+    /* Shop view: aisles on the left, shelf on the right */
+    button.nav-tab { border: 0; background: none; font-family: inherit; }
+    .shop { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+    .cats { position: sticky; top: 92px; max-height: calc(100vh - 110px); overflow-y: auto; display: flex; flex-direction: column; background: var(--bg-secondary); border-radius: var(--radius-lg); padding: 6px; scrollbar-width: thin; }
+    .cats button { display: flex; justify-content: space-between; gap: 10px; min-height: 38px; align-items: center; padding: 6px 10px; border: 0; border-radius: var(--radius-sm); background: none; color: var(--text-main); font-size: 0.875rem; text-align: left; cursor: pointer; }
+    .cats button span { color: var(--text-dim); font-variant-numeric: tabular-nums; font-size: 0.8rem; }
+    .cats button:hover { background: var(--bg-hover); } .cats button[aria-pressed=true] { background: #111; color: #fff; font-weight: 600; } .cats button[aria-pressed=true] span { color: #ffe100; }
+    .toolbar { margin-bottom: 0.75rem; } .toolbar input[type=search] { flex: 1 1 220px; height: var(--control-h); background: var(--bg-primary); border: 1px solid var(--border-color); color: var(--text-main); padding: 0 0.9rem; border-radius: 8px; font-size: 1rem; min-width: 0; }
+    .range { display: flex; gap: 0.5rem; } .range input { width: 96px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; } .chips button { min-height: 38px; padding: 0 14px; border: 1px solid var(--border-strong); border-radius: 4px; background: var(--bg-secondary); color: var(--text-main); font-size: 0.875rem; font-weight: 600; cursor: pointer; }
+    .chips button:hover:not(:disabled) { border-color: #111; } .chips button[aria-pressed=true] { background: #ffe100; border-color: #111; color: #111; } .chips button:disabled { opacity: 0.45; cursor: default; }
+    .count { margin: 0.9rem 0; color: var(--text-dim); font-size: 0.875rem; }
+    #productGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); }
+    .product-card { cursor: pointer; position: relative; content-visibility: auto; contain-intrinsic-size: auto 290px; justify-content: flex-start; }
+    .product-title { height: auto; min-height: 2.6em; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+    .flag { position: absolute; top: 8px; left: 8px; z-index: 1; padding: 3px 7px; border-radius: 3px; background: #111; color: #ffe100; font-size: 0.75rem; font-weight: 700; }
+    .trend { font-size: 0.75rem; font-weight: 600; min-height: 1.5em; margin-top: 4px; } .trend.dn { color: #08703f; } .trend.up { color: #a50d25; }
+    #gridEnd { height: 1px; }
+
     /* Architecture & Reverse Engineering Diagram Boxes */
     .arch-box {
       background: var(--bg-inset);
@@ -377,9 +396,13 @@
       .stat-val { font-size: 1.6rem; }
       th, td { padding: 0.6rem 0.65rem; }
       .toolbar { padding: 0.75rem; }
-      #searchInput { flex-basis: 100% !important; }
-      #categorySelect, #sortSelect { flex: 1 1 140px !important; }
-      #minPriceInput, #maxPriceInput { flex: 1 1 0; }
+      #searchInput { flex-basis: 100%; }
+      #sortSelect { flex: 1 1 140px; }
+      .range { flex: 1 1 140px; } .range input { width: 0; flex: 1 1 0; }
+      .shop { grid-template-columns: minmax(0, 1fr); gap: 0.75rem; }
+      .cats { position: static; flex-direction: row; overflow-x: auto; max-height: none; scrollbar-width: none; } .cats button { flex: none; min-height: 40px; }
+      .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .chips button { flex: none; }
+      #productGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     @media (max-width: 600px) {
       .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
@@ -398,7 +421,7 @@
     @keyframes fade-only { from { opacity: 0; } }
   </style>
 <link data-skin rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&family=Work+Sans:wght@400;500;600;700&display=swap">
-<link data-skin rel="stylesheet" href="skin.css?v=202612280857">
+<link data-skin rel="stylesheet" href="skin.css?v=202612280902">
 </head>
 <body>
 
@@ -412,32 +435,32 @@
       </div>
     </div>
     <div class="nav-tabs">
-      <div class="nav-tab active" onclick="switchTab('overview')">📊 Overview</div>
-      <div class="nav-tab" onclick="switchTab('explorer')">🛒 Product Explorer</div>
-      <div class="nav-tab" onclick="switchTab('tech')">🔐 Reverse Engineering</div>
-      <div class="nav-tab" onclick="switchTab('api')">⚡ API Docs</div>
+      <button type="button" class="nav-tab active" data-tab="explorer">Products</button>
+      <button type="button" class="nav-tab" data-tab="overview">Overview</button>
+      <button type="button" class="nav-tab" data-tab="tech">How it works</button>
+      <button type="button" class="nav-tab" data-tab="api">API docs</button>
     </div>
   </header>
 
   <div class="container">
 
     <!-- OVERVIEW TAB -->
-    <div id="overview" class="tab-content active">
+    <div id="overview" class="tab-content">
       <!-- KPI Stats -->
       <div class="grid grid-4" style="margin-bottom: 1.5rem;">
         <div class="stat-box">
           <div class="stat-label">Total Products Scraped</div>
-          <div class="stat-val" id="statProducts">5,159</div>
-          <div class="stat-desc">Across 24 Categories</div>
+          <div class="stat-val" id="statProducts">…</div>
+          <div class="stat-desc"><span id="statCats">…</span></div>
         </div>
         <div class="stat-box">
           <div class="stat-label">Price Snapshots</div>
-          <div class="stat-val" id="statHistory">20,288</div>
+          <div class="stat-val" id="statHistory">…</div>
           <div class="stat-desc">Historical Price Logs</div>
         </div>
         <div class="stat-box">
           <div class="stat-label">In-Stock Rate</div>
-          <div class="stat-val" id="statStock">98.4%</div>
+          <div class="stat-val" id="statStock">…</div>
           <div class="stat-desc">Active Availability</div>
         </div>
         <div class="stat-box">
@@ -483,28 +506,32 @@
     </div>
 
     <!-- PRODUCT EXPLORER TAB -->
-    <div id="explorer" class="tab-content">
-      <div class="toolbar">
-        <input type="text" id="searchInput" placeholder="Search products or SKU..." style="flex: 2;" onkeyup="filterProducts()">
-        <select id="categorySelect" style="flex: 1;" onchange="filterProducts()">
-          <option value="">All Categories</option>
-        </select>
-        <select id="sortSelect" style="flex: 1;" onchange="filterProducts()">
-          <option value="name_asc">Name (A-Z)</option>
-          <option value="price_asc">Price (Low to High)</option>
-          <option value="price_desc">Price (High to Low)</option>
-          <option value="discount_desc">Highest Discount</option>
-        </select>
-        <input type="number" id="minPriceInput" placeholder="Min ৳" style="width: 100px;" onchange="filterProducts()">
-        <input type="number" id="maxPriceInput" placeholder="Max ৳" style="width: 100px;" onchange="filterProducts()">
-      </div>
-
-      <div style="margin-bottom: 1rem; color: var(--text-dim); font-size: 0.85rem;" id="filterCount">
-        Showing 0 products
-      </div>
-
-      <div class="grid grid-4" id="productGrid">
-        <!-- Dynamically rendered -->
+    <div id="explorer" class="tab-content active">
+      <div class="shop">
+        <nav class="cats" id="cats" aria-label="Categories"></nav>
+        <div class="aisle">
+          <div class="toolbar">
+            <input type="search" id="searchInput" placeholder="Search products" aria-label="Search products">
+            <select id="sortSelect" aria-label="Sort by">
+              <option value="discount">Biggest discount</option>
+              <option value="deal">Furthest below average</option>
+              <option value="price_asc">Cheapest first</option>
+              <option value="price_desc">Dearest first</option>
+              <option value="name">Name</option>
+            </select>
+            <span class="range"><input type="number" id="minPriceInput" placeholder="Min ৳" aria-label="Lowest price" min="0"><input type="number" id="maxPriceInput" placeholder="Max ৳" aria-label="Highest price" min="0"></span>
+          </div>
+          <div class="chips" id="chips" role="group" aria-label="Show">
+            <button type="button" data-deal="all" aria-pressed="true">Everything</button>
+            <button type="button" data-deal="low" aria-pressed="false" disabled>All-time low</button>
+            <button type="button" data-deal="good" aria-pressed="false" disabled>Below average</button>
+            <button type="button" data-deal="drop" aria-pressed="false" disabled>Dropped this week</button>
+            <button type="button" data-deal="new" aria-pressed="false" disabled>New this week</button>
+          </div>
+          <p class="count" id="filterCount" aria-live="polite">Loading products…</p>
+          <div id="productGrid"></div>
+          <div id="gridEnd"></div>
+        </div>
       </div>
     </div>
 
@@ -622,14 +649,18 @@ def extract_cf_ray_from_response(resp) -> Optional[str]:
 
   <script>
     let dataset = { stats: {}, categories: [], products: [] };
-    let filteredProducts = [];
+    let filteredProducts = [], shown = 0, cat = '', deal = 'all', charted = false;
+    const PAGE = 60, $ = id => document.getElementById(id);
+    const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const taka = v => '৳' + Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const photo = p => p.image_path ? 'https://cdn.foodibd.com' + p.image_path : '';
+    const facts = p => window.GodKit && GodKit.get(p.product_id); // price facts, once the history has loaded
 
-    // Switch Tabs
+    document.querySelectorAll('.nav-tab').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
     function switchTab(tabId) {
-      document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-      document.querySelectorAll('.nav-tab').forEach(el => el.classList.remove('active'));
-      document.getElementById(tabId).classList.add('active');
-      event.target.classList.add('active');
+      document.querySelectorAll('.tab-content').forEach(el => el.classList.toggle('active', el.id === tabId));
+      document.querySelectorAll('.nav-tab').forEach(el => el.classList.toggle('active', el.dataset.tab === tabId));
+      if (tabId === 'overview' && !charted && dataset.products.length) { charted = true; initOverview(); } // charts cannot measure a hidden box
     }
 
     // Load Data
@@ -637,17 +668,20 @@ def extract_cf_ray_from_response(resp) -> Optional[str]:
       try {
         const resp = await fetch('data/products_export.json');
         dataset = await resp.json();
-        initOverview();
-        initCategoryFilter();
+        dataset.products.forEach(p => { p.hay = `${p.name} ${p.category_name || ''}`.toLowerCase(); });
+        drawCats();
         filterProducts();
       } catch (err) {
         console.error("Error loading static dataset:", err);
+        $('filterCount').textContent = 'The products could not be loaded. Check your connection and reload the page.';
       }
     }
 
     function initOverview() {
-      document.getElementById('statProducts').textContent = dataset.stats.total_products?.toLocaleString() || '5,159';
-      document.getElementById('statHistory').textContent = dataset.stats.total_price_records?.toLocaleString() || '20,288';
+      document.getElementById('statProducts').textContent = dataset.stats.total_products?.toLocaleString() || '–';
+      $('statCats').textContent = `Across ${dataset.categories.length} categories`;
+      $('statStock').textContent = (dataset.products.filter(p => p.has_stock).length / dataset.products.length * 100).toFixed(1) + '%';
+      document.getElementById('statHistory').textContent = dataset.stats.total_price_records?.toLocaleString() || '–';
       
       // Top Discounts Table
       const topDiscounts = [...dataset.products]
@@ -658,7 +692,7 @@ def extract_cf_ray_from_response(resp) -> Optional[str]:
       const discBody = document.querySelector('#topDiscountTable tbody');
       discBody.innerHTML = topDiscounts.map(p => `
         <tr>
-          <td><strong>${p.name}</strong></td>
+          <td><strong>${esc(p.name)}</strong></td>
           <td>${p.category_name || '-'}</td>
           <td>৳${p.discounted_price}</td>
           <td><span class="discount-badge">-${p.discount}${p.is_discount_in_perc ? '%' : ' ৳'}</span></td>
@@ -673,7 +707,7 @@ def extract_cf_ray_from_response(resp) -> Optional[str]:
       const expBody = document.querySelector('#topExpensiveTable tbody');
       expBody.innerHTML = topExpensive.map(p => `
         <tr>
-          <td><strong>${p.name}</strong></td>
+          <td><strong>${esc(p.name)}</strong></td>
           <td>${p.category_name || '-'}</td>
           <td>৳${p.discounted_price}</td>
         </tr>
@@ -689,10 +723,10 @@ def extract_cf_ray_from_response(resp) -> Optional[str]:
           labels: catLabels,
           datasets: [{
             data: catData,
-            backgroundColor: ['#3b82f6','#8b5cf6','#10b981','#f59e0b','#ef4444','#ec4899','#06b6d4','#84cc16','#f97316','#a855f7']
+            backgroundColor: ['#c8102e','#ffe100','#111','#08703f','#f28c28','#6b7a82','#7a5200','#2f6db5','#e59aa6','#b9c3c8']
           }]
         },
-        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#9ca3af' } } } }
+        options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'right', labels: { color: '#444b50' } } } }
       });
 
       // Render Price Histogram
@@ -713,78 +747,80 @@ def extract_cf_ray_from_response(resp) -> Optional[str]:
           datasets: [{
             label: 'Products Count',
             data: Object.values(ranges),
-            backgroundColor: '#3b82f6'
+            backgroundColor: '#c8102e'
           }]
         },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           scales: {
-            x: { ticks: { color: '#9ca3af' } },
-            y: { ticks: { color: '#9ca3af' } }
+            x: { ticks: { color: '#444b50' } },
+            y: { ticks: { color: '#444b50' } }
           },
           plugins: { legend: { display: false } }
         }
       });
     }
 
-    function initCategoryFilter() {
-      const select = document.getElementById('categorySelect');
-      dataset.categories.forEach(c => {
-        const opt = document.createElement('option');
-        opt.value = c.category_id;
-        opt.textContent = `${c.category_name} (${c.product_count})`;
-        select.appendChild(opt);
-      });
+    function drawCats() {
+      const n = {}; for (const p of dataset.products) if (!hide(p)) n[p.category_id] = (n[p.category_id] || 0) + 1;
+      const row = (id, name, c) => `<button type="button" data-cat="${esc(id)}" aria-pressed="${String(cat) === String(id)}">${esc(name)} <span>${c.toLocaleString()}</span></button>`;
+      $('cats').innerHTML = row('', 'All products', Object.values(n).reduce((a, b) => a + b, 0))
+        + dataset.categories.filter(c => n[c.category_id]).sort((a, b) => n[b.category_id] - n[a.category_id]).map(c => row(c.category_id, c.category_name, n[c.category_id])).join('');
     }
+    const hide = p => window.GodKit ? GodKit.hidden(photo(p)) : false;
 
     function filterProducts() {
-      const q = document.getElementById('searchInput').value.toLowerCase();
-      const catId = document.getElementById('categorySelect').value;
-      const sort = document.getElementById('sortSelect').value;
-      const minP = parseFloat(document.getElementById('minPriceInput').value) || 0;
-      const maxP = parseFloat(document.getElementById('maxPriceInput').value) || Infinity;
-
-      filteredProducts = dataset.products.filter(p => {
-        const matchQ = !q || p.name.toLowerCase().includes(q) || (p.sku && p.sku.toLowerCase().includes(q));
-        const matchCat = !catId || String(p.category_id) === String(catId);
-        const matchPrice = (p.discounted_price >= minP) && (p.discounted_price <= maxP);
-        return matchQ && matchCat && matchPrice;
-      });
-
-      // Sort
-      if (sort === 'name_asc') filteredProducts.sort((a, b) => a.name.localeCompare(b.name));
-      else if (sort === 'price_asc') filteredProducts.sort((a, b) => a.discounted_price - b.discounted_price);
-      else if (sort === 'price_desc') filteredProducts.sort((a, b) => b.discounted_price - a.discounted_price);
-      else if (sort === 'discount_desc') filteredProducts.sort((a, b) => (b.discount || 0) - (a.discount || 0));
-
-      renderGrid();
+      const words = $('searchInput').value.toLowerCase().split(/\s+/).filter(Boolean), sort = $('sortSelect').value;
+      const min = parseFloat($('minPriceInput').value) || 0, max = parseFloat($('maxPriceInput').value) || Infinity;
+      const test = { low: f => f.low, good: f => f.good, drop: f => f.recent && f.chg < 0, new: f => f.isNew }[deal];
+      filteredProducts = dataset.products.filter(p => !hide(p) && (!cat || String(p.category_id) === cat) && p.discounted_price >= min && p.discounted_price <= max
+        && words.every(w => p.hay.includes(w)) && (!test || (facts(p) && test(facts(p)))));
+      const off = p => p.base_price > p.discounted_price ? 1 - p.discounted_price / p.base_price : 0, vs = p => { const f = facts(p); return f ? f.vsAvg : 0; };
+      filteredProducts.sort({ name: (a, b) => a.name.localeCompare(b.name), price_asc: (a, b) => a.discounted_price - b.discounted_price, price_desc: (a, b) => b.discounted_price - a.discounted_price,
+        discount: (a, b) => off(b) - off(a), deal: (a, b) => vs(a) - vs(b) }[sort]);
+      $('filterCount').textContent = `${filteredProducts.length.toLocaleString()} products` + (dataset.stats.as_of ? ` · prices of ${new Date(dataset.stats.as_of).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}` : '');
+      shown = 0; $('productGrid').innerHTML = filteredProducts.length ? '' : '<p class="count">Nothing matches. Try a shorter search or another category.</p>';
+      drawMore();
     }
 
-    function renderGrid() {
-      document.getElementById('filterCount').textContent = `Showing ${filteredProducts.length.toLocaleString()} products`;
-      const grid = document.getElementById('productGrid');
-      const pageSlice = filteredProducts.slice(0, 48); // Render first 48 for speed
-
-      grid.innerHTML = pageSlice.map(p => {
-        const imgUrl = p.image_path ? `https://imrs.foodibd.com/api/v1/image-resize?imageUrl=https://s3.ap-southeast-1.amazonaws.com/cdn.foodibd.com${p.image_path}&width=150` : '';
-        return `
-          <div class="product-card">
-            ${imgUrl ? `<img src="${imgUrl}" class="product-img" alt="${p.name}" loading="lazy" onerror="this.style.display='none'">` : '<div class="product-img"></div>'}
-            <div class="product-title" title="${p.name}">${p.name}</div>
-            <div class="product-meta">${p.category_name || ''} | ${p.uom || ''}</div>
-            <div class="price-row">
-              <div class="curr-price">৳${p.discounted_price}</div>
-              ${p.base_price > p.discounted_price ? `<div class="orig-price">৳${p.base_price}</div>` : ''}
-              ${p.discount > 0 ? `<div class="discount-badge">-${p.discount}${p.is_discount_in_perc ? '%' : ' ৳'}</div>` : ''}
-            </div>
-          </div>
-        `;
-      }).join('');
+    function card(p) {
+      const src = photo(p), f = facts(p), off = p.base_price > p.discounted_price ? Math.round((1 - p.discounted_price / p.base_price) * 100) : 0;
+      const trend = f && f.recent ? `<div class="trend ${f.chg < 0 ? 'dn' : 'up'}">${f.chg < 0 ? '▼' : '▲'} ${Math.abs(f.chg).toFixed(1)}% this week</div>` : '<div class="trend"></div>';
+      return `
+        <article class="product-card" data-id="${esc(p.product_id)}" tabindex="0" role="button" aria-label="${esc(p.name)}, ${taka(p.discounted_price)}. Open price graph">
+          ${f && f.low ? '<span class="flag">All-time low</span>' : ''}
+          ${src ? `<img src="${esc(window.GodKit ? GodKit.small(src) : src)}" data-full="${esc(src)}" class="product-img" alt="" loading="lazy">` : '<div class="product-img"></div>'}
+          <div class="product-title" title="${esc(p.name)}">${esc(p.name)}</div>
+          <div class="product-meta">${esc(p.uom || p.category_name || '')}</div>
+          <div class="price-row"><span class="curr-price">${taka(p.discounted_price)}</span>${off ? `<span class="orig-price">${taka(p.base_price)}</span><span class="discount-badge">-${off}%</span>` : ''}</div>
+          ${trend}
+        </article>`;
     }
+    /** Adds the next cards; called again whenever the end of the list comes near. */
+    function drawMore() {
+      if (shown >= filteredProducts.length) return;
+      $('productGrid').insertAdjacentHTML('beforeend', filteredProducts.slice(shown, shown + PAGE).map(card).join('')); shown += PAGE;
+      const end = $('gridEnd').getBoundingClientRect();
+      if (end.width && end.top < innerHeight + 900) requestAnimationFrame(drawMore);
+    }
+    new IntersectionObserver(s => { if (s[0].isIntersecting) drawMore(); }, { rootMargin: '900px' }).observe($('gridEnd'));
+
+    const openCard = e => { const c = e.target.closest('.product-card'); if (c && window.GodKit) GodKit.open(c.dataset.id, filteredProducts.map(p => p.product_id)); };
+    $('productGrid').addEventListener('click', openCard);
+    $('productGrid').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openCard(e); } });
+    $('cats').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.cat; drawCats(); filterProducts(); if (scrollY > 200) scrollTo(0, 0); });
+    $('chips').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; deal = b.dataset.deal; for (const x of $('chips').children) x.setAttribute('aria-pressed', x === b); filterProducts(); });
+    let typing; $('searchInput').oninput = $('minPriceInput').oninput = $('maxPriceInput').oninput = () => { clearTimeout(typing); typing = setTimeout(filterProducts, 160); };
+    $('sortSelect').onchange = filterProducts;
+    document.addEventListener('godkit:ready', () => { // the history is here: badges and the deal filters start working
+      for (const b of $('chips').children) b.disabled = false;
+      document.querySelectorAll('.product-card').forEach(c => { const p = filteredProducts.find(x => String(x.product_id) === c.dataset.id); if (p) c.outerHTML = card(p); });
+    });
+    document.addEventListener('godkit:pictures', () => { if (dataset.products.length) { drawCats(); filterProducts(); } });
 
     window.addEventListener('DOMContentLoaded', loadData);
   </script>
-<script src="god-kit.js?v=202612251958" data-store="foodimart" defer></script>
+<script src="god-kit.js?v=202612301351" data-store="foodimart" defer></script>
 </body>
 </html>
